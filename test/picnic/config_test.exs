@@ -8,7 +8,7 @@ defmodule Picnic.ConfigTest do
 
     assert config.country == :nl
     assert config.api_version == "15"
-    assert config.base_url == "https://storefront.picnic.app/api/15"
+    assert config.base_url == "https://storefront-prod.nl.picnicinternational.com/api/15"
     assert config.client_id == 30_100
     assert is_binary(config.headers["x-picnic-agent"])
     assert is_binary(config.headers["x-picnic-did"])
@@ -16,7 +16,8 @@ defmodule Picnic.ConfigTest do
   end
 
   test "an API version bump is a config change, not a code change" do
-    assert Config.resolve(api_version: "16").base_url == "https://storefront.picnic.app/api/16"
+    assert Config.resolve(api_version: "16").base_url ==
+             "https://storefront-prod.nl.picnicinternational.com/api/16"
   end
 
   test "an explicit base_url wins wholesale" do
@@ -40,6 +41,24 @@ defmodule Picnic.ConfigTest do
   end
 
   test "builds base URLs per country" do
-    assert Config.base_url(:de, "15") =~ "/api/15"
+    assert Config.base_url(:nl, "15") ==
+             "https://storefront-prod.nl.picnicinternational.com/api/15"
+
+    assert Config.base_url(:de, "15") ==
+             "https://storefront-prod.de.picnicinternational.com/api/15"
+
+    assert Config.base_url(:fr, "15") ==
+             "https://storefront-prod.fr.picnicinternational.com/api/15"
+  end
+
+  test "each country resolves to a distinct host" do
+    hosts = Enum.map([:nl, :de, :fr], &Config.base_url(&1, "15"))
+
+    assert length(Enum.uniq(hosts)) == 3
+  end
+
+  test "country selection flows through resolve/1" do
+    assert Config.resolve(country: :de).base_url ==
+             "https://storefront-prod.de.picnicinternational.com/api/15"
   end
 end

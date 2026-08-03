@@ -1,6 +1,13 @@
 defmodule Picnic.Resources.Recipes do
   @moduledoc """
-  Recipes.
+  Meal recipes and their ingredient lists.
+
+      {:ok, recipes} = Picnic.recipes(client)
+      {:ok, recipe} = Picnic.recipe(client, id)
+
+  `list/2` returns whatever Picnic is currently promoting rather than a stable
+  catalogue, and this area of the API changes shape more often than the
+  others — reach for `Picnic.request/4` and `:raw` sooner here than elsewhere.
   """
 
   alias Picnic.{Client, Decode, Error, HTTP, Resources}

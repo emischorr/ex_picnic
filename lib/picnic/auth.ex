@@ -15,17 +15,28 @@ defmodule Picnic.Auth do
 
   ## Two-factor authentication
 
-  Accounts with 2FA enabled don't log in invisibly. `login/3` returns
-  `{:error, %Picnic.Error{category: :auth, reason: :two_factor_required}}`;
-  the error's `:raw` map holds the provisional `:auth_token` needed for the
-  verification calls:
+  Accounts with 2FA enabled don't log in invisibly. `login/4` returns
+  `{:error, %Picnic.Error{category: :auth, reason: :two_factor_required}}` —
+  note that it hands back an *error*, not a client. The error carries the
+  provisional client needed to finish the handshake, so feed the login result
+  straight into the 2FA calls:
 
-      {:error, %Picnic.Error{reason: :two_factor_required} = error} =
-        Picnic.login(client, email, password)
+      result = Picnic.login(client, email, password)
+      # {:error, %Picnic.Error{reason: :two_factor_required}}
 
-      client = Picnic.Client.put_token(client, error.raw.auth_token)
-      :ok = Picnic.Auth.generate_2fa(client)
-      {:ok, client} = Picnic.Auth.verify_2fa(client, code_from_sms)
+      :ok = Picnic.Auth.generate_2fa(result)
+      {:ok, client} = Picnic.Auth.verify_2fa(result, code_from_sms)
+
+  Pass `send_2fa: true` to have `login/4` request the code itself, which
+  collapses the flow to two steps. It is opt-in because sending a code is a
+  side effect — the default keeps one login to one request, and leaves the
+  delivery channel your choice:
+
+      result = Picnic.login(client, email, password, send_2fa: true)
+      {:ok, client} = Picnic.Auth.verify_2fa(result, code_from_sms)
+
+  The provisional token is also on the error as `error.raw.auth_token`, for
+  callers who need to carry it across processes rather than pipe the result.
   """
 
   alias Picnic.{Client, Error, HTTP}
@@ -47,24 +58,37 @@ defmodule Picnic.Auth do
     end
   end
 
+  @typedoc """
+  Anything `generate_2fa/2` and `verify_2fa/2` accept: a client, or the result
+  of `login/4` passed through unopened.
+  """
+  @type resumable :: Client.t() | {:ok, Client.t()} | {:error, Error.t()}
+
   @doc """
   Logs in and returns a client carrying the auth token.
 
   Returns `{:error, %Picnic.Error{category: :auth, reason: :two_factor_required}}`
-  when the account needs a second factor — see the module documentation for
-  completing that flow.
+  when the account needs a second factor; pipe that result into
+  `generate_2fa/2` and `verify_2fa/2` to finish the handshake.
+
+  ## Options
+
+    * `:send_2fa` — request the second-factor code as part of logging in,
+      instead of leaving `generate_2fa/2` to the caller. Defaults to `false`.
+    * `:channel` — delivery channel for that code, default `"SMS"`. Only used
+      with `send_2fa: true`.
   """
-  @spec login(Client.t(), String.t(), String.t()) :: {:ok, Client.t()} | {:error, Error.t()}
-  def login(%Client{} = client, email, password) do
+  @spec login(Client.t(), String.t(), String.t(), keyword()) ::
+          {:ok, Client.t()} | {:error, Error.t()}
+  def login(%Client{} = client, email, password, opts \\ []) do
     payload = %{
       key: email,
       secret: hash_password(password),
       client_id: client.config.client_id
     }
 
-    case HTTP.raw_request(client, :post, "/user/login", json: payload) do
-      {:ok, resp} -> handle_login(client, resp)
-      {:error, %Error{category: :auth, raw: body} = error} -> {:error, refine_2fa(error, body)}
+    case HTTP.response(client, :post, "/user/login", json: payload) do
+      {:ok, resp} -> handle_login(client, resp, opts)
       {:error, error} -> {:error, error}
     end
   end
@@ -72,11 +96,14 @@ defmodule Picnic.Auth do
   @doc """
   Requests a second-factor code to be sent. Options: `:channel` (default `"SMS"`).
 
-  The client must carry the provisional token from the failed login — see the
-  module documentation.
+  Takes either a client carrying the provisional token or the `login/4` result
+  that carries it — see the module documentation. Any other error is returned
+  unchanged, so a failed login propagates rather than being masked.
   """
-  @spec generate_2fa(Client.t(), keyword()) :: :ok | {:error, Error.t()}
-  def generate_2fa(%Client{} = client, opts \\ []) do
+  @spec generate_2fa(resumable(), keyword()) :: :ok | {:error, Error.t()}
+  def generate_2fa(client_or_result, opts \\ [])
+
+  def generate_2fa(%Client{} = client, opts) do
     channel = Keyword.get(opts, :channel, "SMS")
 
     case HTTP.request(client, :post, "/user/2fa/generate", json: %{channel: channel}) do
@@ -85,10 +112,30 @@ defmodule Picnic.Auth do
     end
   end
 
+  def generate_2fa({:error, %Error{} = error}, opts) do
+    case two_factor_client(error) do
+      nil -> {:error, error}
+      client -> generate_2fa(client, opts)
+    end
+  end
+
+  def generate_2fa({:ok, %Client{}}, _opts) do
+    {:error,
+     %Error{
+       category: :auth,
+       reason: :no_second_factor_pending,
+       message: "login succeeded without requiring a second factor"
+     }}
+  end
+
   @doc """
   Verifies a second-factor code and returns the fully authenticated client.
+
+  Like `generate_2fa/2`, takes a client or the `login/4` result. A login that
+  needed no second factor passes through as `{:ok, client}`, so the call is
+  safe to leave in a pipeline; any other error is returned unchanged.
   """
-  @spec verify_2fa(Client.t(), String.t()) :: {:ok, Client.t()} | {:error, Error.t()}
+  @spec verify_2fa(resumable(), String.t()) :: {:ok, Client.t()} | {:error, Error.t()}
   def verify_2fa(%Client{} = client, code) do
     case HTTP.raw_request(client, :post, "/user/2fa/verify", json: %{otp: code}) do
       {:ok, resp} ->
@@ -102,19 +149,22 @@ defmodule Picnic.Auth do
     end
   end
 
-  defp handle_login(client, resp) do
+  def verify_2fa({:error, %Error{} = error}, code) do
+    case two_factor_client(error) do
+      nil -> {:error, error}
+      client -> verify_2fa(client, code)
+    end
+  end
+
+  def verify_2fa({:ok, %Client{} = client}, _code), do: {:ok, client}
+
+  defp handle_login(client, resp, opts) do
     cond do
       two_factor_required?(resp.body) ->
-        {:error,
-         %Error{
-           category: :auth,
-           reason: :two_factor_required,
-           status: resp.status,
-           message:
-             "two-factor authentication required; call Picnic.Auth.generate_2fa/2 " <>
-               "and verify_2fa/2 with the token in this error's :raw",
-           raw: %{body: resp.body, auth_token: auth_token(resp)}
-         }}
+        {:error, two_factor_error(client, resp, opts)}
+
+      not success?(resp) ->
+        {:error, HTTP.status_error(resp)}
 
       token = auth_token(resp) ->
         {:ok, Client.put_token(client, token)}
@@ -131,13 +181,46 @@ defmodule Picnic.Auth do
     end
   end
 
-  defp refine_2fa(error, body) do
-    if two_factor_required?(body) do
-      %{error | reason: :two_factor_required, message: "two-factor authentication required"}
-    else
-      error
+  # The 2FA branch is checked before the status is classified: Picnic may answer
+  # the challenge with a non-success status, and reducing that to a plain HTTP
+  # error would discard the provisional token the handshake needs.
+  defp two_factor_error(client, resp, opts) do
+    token = auth_token(resp)
+
+    error = %Error{
+      category: :auth,
+      reason: :two_factor_required,
+      status: resp.status,
+      message:
+        "two-factor authentication required; pass this result to " <>
+          "Picnic.Auth.generate_2fa/2 and verify_2fa/2",
+      raw: %{body: resp.body, auth_token: token, client: Client.put_token(client, token)}
+    }
+
+    if Keyword.get(opts, :send_2fa, false), do: send_code(error, opts), else: error
+  end
+
+  defp send_code(%Error{} = error, opts) do
+    case generate_2fa({:error, error}, opts) do
+      :ok ->
+        error
+
+      {:error, %Error{} = failure} ->
+        %{
+          error
+          | message: error.message <> "; sending the code failed: #{Exception.message(failure)}",
+            raw: Map.put(error.raw, :generate_error, failure)
+        }
     end
   end
+
+  defp two_factor_client(%Error{reason: :two_factor_required, raw: %{client: %Client{} = client}}) do
+    client
+  end
+
+  defp two_factor_client(%Error{}), do: nil
+
+  defp success?(%Req.Response{status: status}), do: status in 200..299
 
   defp two_factor_required?(%{"second_factor_authentication_required" => true}), do: true
   defp two_factor_required?(_body), do: false

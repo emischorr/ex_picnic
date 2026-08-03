@@ -3,6 +3,10 @@ defmodule Picnic.Resources.Cart do
   The shopping cart.
 
   Mutating calls return the updated cart, as the API does.
+
+  In Picnic's model the cart *is* an order — the payload comes back as
+  `"type" => "ORDER"` with the same line items a placed order has — which is
+  why every call here returns an order-shaped document.
   """
 
   alias Picnic.{Client, Decode, Error, HTTP, Resources}

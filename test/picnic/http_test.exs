@@ -144,4 +144,25 @@ defmodule Picnic.HTTPTest do
       assert Agent.get(counter, & &1) == 1
     end
   end
+
+  describe "response/4" do
+    test "hands back failing responses instead of classifying them" do
+      Stub.stub_json(%{"error" => "nope"}, 401)
+
+      assert {:ok, %Req.Response{status: 401}} =
+               Picnic.HTTP.response(client(), :get, "/user")
+
+      Stub.stub_json(%{"error" => "nope"}, 401)
+
+      assert {:error, %Error{category: :auth, reason: :unauthorized}} =
+               Picnic.HTTP.raw_request(client(), :get, "/user")
+    end
+
+    test "transport failures are still errors" do
+      Stub.stub_transport_error(:econnrefused)
+
+      assert {:error, %Error{category: :network, reason: :econnrefused}} =
+               Picnic.HTTP.response(client(), :get, "/user")
+    end
+  end
 end

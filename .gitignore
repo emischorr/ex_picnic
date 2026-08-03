@@ -20,6 +20,11 @@ erl_crash.dump
 *.ez
 
 # Ignore package tarball (built via "mix hex.build").
-picnic-*.tar
+ex_picnic-*.tar
 
+# Language-server build artifacts.
+/.elixir_ls/
+
+# Internal working notes, never part of the package.
 CLAUDE.md
+software_design.md

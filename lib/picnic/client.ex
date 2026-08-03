@@ -10,7 +10,7 @@ defmodule Picnic.Client do
 
   ## Options
 
-  #{NimbleOptions.docs(NimbleOptions.new!(country: [type: {:in, [:nl, :de]}, doc: "Country whose storefront to talk to. Defaults to `:nl`."],
+  #{NimbleOptions.docs(NimbleOptions.new!(country: [type: {:in, [:nl, :de, :fr]}, doc: "Country whose storefront to talk to. Defaults to `:nl`."],
   api_version: [type: :string, doc: "Path version segment of the API, e.g. `\"15\"`."],
   base_url: [type: :string, doc: "Full base URL including the version segment. Overrides `:country`/`:api_version`."],
   client_id: [type: :integer, doc: "Client id sent with the login payload."],
@@ -39,7 +39,7 @@ defmodule Picnic.Client do
         }
 
   @options_schema NimbleOptions.new!(
-                    country: [type: {:in, [:nl, :de]}],
+                    country: [type: {:in, [:nl, :de, :fr]}],
                     api_version: [type: :string],
                     base_url: [type: :string],
                     client_id: [type: :integer],
@@ -77,5 +77,24 @@ defmodule Picnic.Client do
   @spec put_token(t(), String.t() | nil) :: t()
   def put_token(%__MODULE__{} = client, token) when is_binary(token) or is_nil(token) do
     %{client | auth_token: token}
+  end
+
+  defimpl Inspect do
+    import Inspect.Algebra
+
+    # A client holds an entire %Req.Request{} template; printing it verbatim
+    # buries the terminal and leaks the token, and clients ride along inside the
+    # two-factor error users see most. Field access is untouched.
+    def inspect(client, opts) do
+      fields = [
+        base_url: client.base_url,
+        country: client.config.country,
+        auth_token: if(client.auth_token, do: "***")
+      ]
+
+      container_doc("#Picnic.Client<", fields, ">", opts, fn {key, value}, opts ->
+        concat([Atom.to_string(key), ": ", to_doc(value, opts)])
+      end)
+    end
   end
 end

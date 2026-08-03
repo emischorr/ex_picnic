@@ -1,6 +1,12 @@
 defmodule Picnic.Resources.User do
   @moduledoc """
-  The account profile.
+  The account profile — address, contact details, and household settings.
+
+      {:ok, user} = Picnic.get_user(client)
+
+  This endpoint needs an authenticated client, which makes it the cheapest
+  way to check whether a stored token is still good: an expired one comes
+  back as `%Picnic.Error{category: :auth, reason: :unauthorized}`.
   """
 
   alias Picnic.{Client, Decode, Error, HTTP, Resources}

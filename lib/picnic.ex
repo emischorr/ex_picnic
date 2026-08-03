@@ -44,7 +44,7 @@ defmodule Picnic do
   """
 
   alias Picnic.{Auth, Client, Error, HTTP}
-  alias Picnic.Resources.{Cart, Deliveries, Orders, Recipes, Search, User}
+  alias Picnic.Resources.{Cart, Deliveries, Recipes, Search, User}
 
   @type result :: {:ok, term()} | {:error, Error.t()}
 
@@ -61,13 +61,21 @@ defmodule Picnic do
   @spec request!(Client.t(), HTTP.method(), String.t(), keyword()) :: term()
   def request!(client, method, path, opts \\ []), do: bang!(request(client, method, path, opts))
 
-  @doc "Logs in and returns a client carrying the auth token. See `Picnic.Auth`."
-  @spec login(Client.t(), String.t(), String.t()) :: {:ok, Client.t()} | {:error, Error.t()}
-  defdelegate login(client, email, password), to: Auth
+  @doc """
+  Logs in and returns a client carrying the auth token.
 
-  @doc "Same as `login/3` but raises on error."
-  @spec login!(Client.t(), String.t(), String.t()) :: Client.t()
-  def login!(client, email, password), do: bang!(login(client, email, password))
+  Accounts with two-factor authentication get
+  `{:error, %Picnic.Error{reason: :two_factor_required}}`; pass `send_2fa: true`
+  to request the code as part of logging in. See `Picnic.Auth` for the
+  handshake.
+  """
+  @spec login(Client.t(), String.t(), String.t(), keyword()) ::
+          {:ok, Client.t()} | {:error, Error.t()}
+  defdelegate login(client, email, password, opts \\ []), to: Auth
+
+  @doc "Same as `login/4` but raises on error."
+  @spec login!(Client.t(), String.t(), String.t(), keyword()) :: Client.t()
+  def login!(client, email, password, opts \\ []), do: bang!(login(client, email, password, opts))
 
   @doc "Searches the product catalogue. See `Picnic.Resources.Search.search/3`."
   @spec search(Client.t(), String.t(), keyword()) :: result()
@@ -146,14 +154,6 @@ defmodule Picnic do
   def delivery_position!(client, delivery_id, opts \\ []) do
     bang!(delivery_position(client, delivery_id, opts))
   end
-
-  @doc "Fetches one order. See `Picnic.Resources.Orders.get/3`."
-  @spec order(Client.t(), String.t(), keyword()) :: result()
-  defdelegate order(client, order_id, opts \\ []), to: Orders, as: :get
-
-  @doc "Same as `order/3` but raises on error."
-  @spec order!(Client.t(), String.t(), keyword()) :: term()
-  def order!(client, order_id, opts \\ []), do: bang!(order(client, order_id, opts))
 
   @doc "Lists recipes. See `Picnic.Resources.Recipes.list/2`."
   @spec recipes(Client.t(), keyword()) :: result()

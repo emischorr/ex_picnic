@@ -49,6 +49,24 @@ defmodule Picnic.HTTP do
   @spec raw_request(Client.t(), method(), String.t(), keyword()) ::
           {:ok, Req.Response.t()} | {:error, Error.t()}
   def raw_request(%Client{} = client, method, path, opts \\ []) do
+    with {:ok, resp} <- response(client, method, path, opts) do
+      if success?(resp), do: {:ok, resp}, else: {:error, status_error(resp)}
+    end
+  end
+
+  @doc """
+  Like `raw_request/4` but hands back the response for *any* HTTP status,
+  leaving classification to the caller; only transport and decoding failures
+  become errors.
+
+  Login needs this: Picnic can signal "second factor required" with a
+  non-success status while still returning the provisional token in the
+  `x-picnic-auth` header, and that token is unrecoverable once the response has
+  been reduced to an error. Classify what you get back with `status_error/1`.
+  """
+  @spec response(Client.t(), method(), String.t(), keyword()) ::
+          {:ok, Req.Response.t()} | {:error, Error.t()}
+  def response(%Client{} = client, method, path, opts \\ []) do
     req =
       client.req
       |> put_auth(client)
@@ -62,38 +80,41 @@ defmodule Picnic.HTTP do
     end)
   end
 
+  @doc """
+  Maps a non-success response onto the matching `Picnic.Error` category. Pairs
+  with `response/4` for callers that classify a response themselves.
+  """
+  @spec status_error(Req.Response.t()) :: Error.t()
+  def status_error(%Req.Response{status: 401} = resp) do
+    error(:auth, :unauthorized, resp, "authentication failed (401)")
+  end
+
+  def status_error(%Req.Response{status: 403} = resp) do
+    error(:auth, :forbidden, resp, "access denied (403)")
+  end
+
+  def status_error(%Req.Response{status: 429} = resp) do
+    error(:rate_limit, :too_many_requests, resp, "rate limited (429)")
+  end
+
+  def status_error(%Req.Response{status: status} = resp) when status >= 500 do
+    error(:http, :server_error, resp, "server error (#{status})")
+  end
+
+  def status_error(%Req.Response{status: status} = resp) do
+    error(:http, :client_error, resp, "unexpected status (#{status})")
+  end
+
   defp put_auth(req, %Client{auth_token: nil}), do: req
 
   defp put_auth(req, %Client{auth_token: token}) do
     Req.merge(req, headers: %{"x-picnic-auth" => token})
   end
 
-  defp handle_result({:ok, %Req.Response{status: status} = resp}) when status in 200..299 do
-    {:ok, resp}
-  end
-
-  defp handle_result({:ok, %Req.Response{} = resp}), do: {:error, status_error(resp)}
+  defp handle_result({:ok, %Req.Response{} = resp}), do: {:ok, resp}
   defp handle_result({:error, exception}), do: {:error, exception_error(exception)}
 
-  defp status_error(%Req.Response{status: 401} = resp) do
-    error(:auth, :unauthorized, resp, "authentication failed (401)")
-  end
-
-  defp status_error(%Req.Response{status: 403} = resp) do
-    error(:auth, :forbidden, resp, "access denied (403)")
-  end
-
-  defp status_error(%Req.Response{status: 429} = resp) do
-    error(:rate_limit, :too_many_requests, resp, "rate limited (429)")
-  end
-
-  defp status_error(%Req.Response{status: status} = resp) when status >= 500 do
-    error(:http, :server_error, resp, "server error (#{status})")
-  end
-
-  defp status_error(%Req.Response{status: status} = resp) do
-    error(:http, :client_error, resp, "unexpected status (#{status})")
-  end
+  defp success?(%Req.Response{status: status}), do: status in 200..299
 
   defp error(category, reason, resp, message) do
     %Error{
@@ -146,8 +167,12 @@ defmodule Picnic.HTTP do
      }}
   end
 
-  defp stop_metadata(metadata, {:ok, %Req.Response{status: status}}) do
-    Map.put(metadata, :status, status)
+  defp stop_metadata(metadata, {:ok, %Req.Response{status: status} = resp}) do
+    metadata = Map.put(metadata, :status, status)
+
+    # Classified here rather than at the call site so a failing status reports
+    # the same telemetry whether the caller used raw_request/4 or response/4.
+    if success?(resp), do: metadata, else: Map.put(metadata, :error, status_error(resp).category)
   end
 
   defp stop_metadata(metadata, {:error, %Error{} = error}) do

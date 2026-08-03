@@ -75,9 +75,30 @@ defmodule Picnic.Decode do
         end
       end)
 
-    if drifted != [], do: report_drift(schema, drifted, body)
+    if drifted != [] do
+      report_drift(
+        schema,
+        drifted,
+        body,
+        "unexpected types for #{inspect(drifted)}, kept verbatim"
+      )
+    end
 
     struct(schema, [{:raw, body} | fields])
+  end
+
+  @doc false
+  @spec report_drift(module(), [atom()], term(), String.t()) :: :ok
+  def report_drift(schema, fields, body, detail) do
+    :telemetry.execute(
+      [:picnic, :schema, :drift],
+      %{count: length(fields)},
+      %{schema: schema, fields: fields, raw: body}
+    )
+
+    Logger.warning(
+      "Picnic API drift while decoding #{inspect(schema)}: #{detail}; full payload in :raw"
+    )
   end
 
   defp of_type?(_value, :any), do: true
@@ -87,17 +108,4 @@ defmodule Picnic.Decode do
   defp of_type?(value, :boolean), do: is_boolean(value)
   defp of_type?(value, :list), do: is_list(value)
   defp of_type?(value, :map), do: is_map(value)
-
-  defp report_drift(schema, fields, body) do
-    :telemetry.execute(
-      [:picnic, :schema, :drift],
-      %{count: length(fields)},
-      %{schema: schema, fields: fields, raw: body}
-    )
-
-    Logger.warning(
-      "Picnic API drift: unexpected types for #{inspect(fields)} while decoding " <>
-        "#{inspect(schema)}; values kept verbatim, full payload in :raw"
-    )
-  end
 end

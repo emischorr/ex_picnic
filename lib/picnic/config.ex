@@ -10,12 +10,13 @@ defmodule Picnic.Config do
   Resolution order for each setting:
 
     1. options passed to `Picnic.Client.new/1`
-    2. application environment for `:picnic` (defaults only — the core never
+    2. application environment for `:ex_picnic` (defaults only — the core never
        reads app env at request time)
     3. the built-in defaults below
 
-  The default base URL is `https://storefront.picnic.app/api/<version>`; pass
-  `:base_url` to replace it wholesale (the `:api_version` and `:country`
+  The default base URL is
+  `https://storefront-prod.<country>.picnicinternational.com/api/<version>`;
+  pass `:base_url` to replace it wholesale (the `:api_version` and `:country`
   settings are then ignored for URL building).
   """
 
@@ -24,8 +25,9 @@ defmodule Picnic.Config do
   @default_client_id 30_100
 
   @hosts %{
-    nl: "https://storefront.picnic.app",
-    de: "https://storefront.picnic.app"
+    nl: "https://storefront-prod.nl.picnicinternational.com",
+    de: "https://storefront-prod.de.picnicinternational.com",
+    fr: "https://storefront-prod.fr.picnicinternational.com"
   }
 
   # Header values mimic the official mobile app; Picnic rejects requests
@@ -37,7 +39,7 @@ defmodule Picnic.Config do
   }
 
   @type t :: %{
-          country: :nl | :de,
+          country: :nl | :de | :fr,
           api_version: String.t(),
           base_url: String.t(),
           client_id: integer(),
@@ -46,12 +48,12 @@ defmodule Picnic.Config do
         }
 
   @doc """
-  Resolves the full configuration map from the given options, the `:picnic`
+  Resolves the full configuration map from the given options, the `:ex_picnic`
   application environment, and built-in defaults — in that order of precedence.
   """
   @spec resolve(keyword()) :: t()
   def resolve(opts \\ []) do
-    env = Application.get_all_env(:picnic)
+    env = Application.get_all_env(:ex_picnic)
 
     country = layered(opts, env, :country, @default_country)
     api_version = layered(opts, env, :api_version, @default_api_version)
@@ -76,7 +78,7 @@ defmodule Picnic.Config do
   @doc """
   Builds the default base URL for a country and API version.
   """
-  @spec base_url(:nl | :de, String.t()) :: String.t()
+  @spec base_url(:nl | :de | :fr, String.t()) :: String.t()
   def base_url(country, api_version) do
     "#{Map.fetch!(@hosts, country)}/api/#{api_version}"
   end
