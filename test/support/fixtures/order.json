@@ -1,0 +1,22 @@
+{
+  "id": "ord-1",
+  "creation_time": "2026-07-30T10:00:00.000+02:00",
+  "status": "COMPLETED",
+  "total_price": 2350,
+  "delivery_id": "del-1",
+  "items": [
+    {
+      "type": "ORDER_LINE",
+      "id": "ol-1",
+      "display_price": 238,
+      "items": [
+        {
+          "type": "ORDER_ARTICLE",
+          "id": "s1019822",
+          "name": "Halfvolle melk",
+          "price": 119
+        }
+      ]
+    }
+  ]
+}

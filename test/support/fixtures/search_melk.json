@@ -1,0 +1,32 @@
+[
+  {
+    "type": "CATEGORY",
+    "id": "melk",
+    "name": "melk",
+    "links": [{ "type": "SEARCH", "href": "/search?search_term=melk" }],
+    "items": [
+      {
+        "type": "SINGLE_ARTICLE",
+        "id": "s1019822",
+        "name": "Halfvolle melk",
+        "display_price": 119,
+        "price": 119,
+        "image_id": "d3fb2888fc41514bc06dfd6b52f8622cc2cf204b",
+        "unit_quantity": "1 liter",
+        "max_count": 50,
+        "decorators": []
+      },
+      {
+        "type": "SINGLE_ARTICLE",
+        "id": "s1019823",
+        "name": "Volle melk",
+        "display_price": 129,
+        "price": 129,
+        "image_id": "0bcd7f8ebd7b21b8b8a01e35ed3dcf9f4a3f0a24",
+        "unit_quantity": "1 liter",
+        "max_count": 50,
+        "decorators": []
+      }
+    ]
+  }
+]

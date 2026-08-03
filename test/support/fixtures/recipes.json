@@ -1,0 +1,23 @@
+[
+  {
+    "id": "r-1",
+    "name": "Pasta pesto",
+    "description": "Snelle doordeweekse klassieker.",
+    "image_id": "8d3f1a2b9c4e5f60718293a4b5c6d7e8f9012345",
+    "ingredients": [
+      { "name": "penne", "quantity": "250 g" },
+      { "name": "groene pesto", "quantity": "1 potje" }
+    ],
+    "servings": 2,
+    "preparation_time": 20
+  },
+  {
+    "id": "r-2",
+    "name": "Groentesoep",
+    "description": "Met seizoensgroenten.",
+    "image_id": "1a2b3c4d5e6f708192a3b4c5d6e7f80912345678",
+    "ingredients": [{ "name": "soepgroenten", "quantity": "400 g" }],
+    "servings": 4,
+    "preparation_time": 35
+  }
+]

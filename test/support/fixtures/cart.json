@@ -1,0 +1,36 @@
+{
+  "type": "ORDER",
+  "id": "shopping_cart",
+  "items": [
+    {
+      "type": "ORDER_LINE",
+      "id": "ol-1",
+      "items": [
+        {
+          "type": "ORDER_ARTICLE",
+          "id": "s1019822",
+          "name": "Halfvolle melk",
+          "price": 119,
+          "unit_quantity": "1 liter"
+        }
+      ],
+      "display_price": 238,
+      "price": 238
+    }
+  ],
+  "delivery_slots": [
+    {
+      "slot_id": "slot-1",
+      "window_start": "2026-08-03T18:15:00.000+02:00",
+      "window_end": "2026-08-03T20:15:00.000+02:00",
+      "cut_off_time": "2026-08-03T13:00:00.000+02:00",
+      "is_available": true,
+      "minimum_order_value": 3500
+    }
+  ],
+  "selected_slot": { "slot_id": "slot-1", "state": "EXPLICIT" },
+  "total_count": 2,
+  "total_price": 238,
+  "total_savings": 0,
+  "checkout_total_price": 238
+}
